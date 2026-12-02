@@ -179,11 +179,8 @@ def build_routes(settings, inbounds):
             continue
         if str(ib.get("protocol", "")).lower() not in ROUTABLE_PROTOCOLS:
             continue
-        try:
-            stream = json.loads(ib.get("stream_settings") or "{}")
-        except ValueError:
-            continue
-        if not isinstance(stream, dict):
+        stream = as_obj(ib.get("stream_settings"))
+        if not stream:
             continue
         network = stream.get("network")
         if network not in NETWORK_KEYS:
@@ -484,6 +481,19 @@ class HostSync:
 
 # ---------------------------------------------------------------- CDN-ready inbound
 
+def as_obj(value):
+    """Panel API returns settings either as a JSON string (older) or already as an object (3.12+)."""
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, (str, bytes, bytearray)) and value:
+        try:
+            out = json.loads(value)
+        except ValueError:
+            return {}
+        return out if isinstance(out, dict) else {}
+    return {}
+
+
 def vless_link(client_id, address, port, domain, path, name):
     """Client link for a WS inbound reached through a CDN (TLS + http/1.1 + chrome)."""
     q = urllib.parse.urlencode([
@@ -568,7 +578,7 @@ class CdnInbound:
                 api._mint_token()
                 inbounds = api._request(base, "GET", "panel/api/inbounds/list") or []
             self._ensure(base, inbounds, {web_port, sub_port, EDGE_PORT})
-        except (urllib.error.URLError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        except (urllib.error.URLError, OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
             log("cdn inbound will retry:", exc)
             self.next_try = time.time() + 15
 
@@ -576,8 +586,8 @@ class CdnInbound:
         remark = "CDN-" + self.domain
         existing = next((ib for ib in inbounds if ib.get("remark") == remark), None)
         if existing is not None:
-            settings = json.loads(existing.get("settings") or "{}")
-            stream = json.loads(existing.get("streamSettings") or "{}")
+            settings = as_obj(existing.get("settings"))
+            stream = as_obj(existing.get("streamSettings"))
             clients = settings.get("clients") or []
             self.info = {"created": True, "uuid": clients[0].get("id", "") if clients else "",
                          "path": (stream.get("wsSettings") or {}).get("path", ""), "port": to_int(existing.get("port"))}
