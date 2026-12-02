@@ -1,0 +1,32 @@
+services:
+  3xui:
+    build:
+      context: .
+      dockerfile: ./Dockerfile
+      # args:
+      #   XUI_VERSION: latest        # or pin a release, e.g. v3.7.0
+    environment:
+      # Default: routing only, the panel is never modified (you create Hosts / links yourself).
+      EDGE_AUTO_HOSTS: "false"
+      # CDN (Arvan) inbound, created once at first boot; the links are printed in the app logs.
+      EDGE_AUTO_INBOUND: "true"
+      EDGE_CDN_DOMAIN: "nl-as1.dexteryt.ir"
+      EDGE_DOMAIN_READY: "off"
+      # Only used when EDGE_AUTO_HOSTS=true.
+      PUBLIC_DOMAIN: ""
+      EDGE_PORT: "8880"
+      # Dashboard shows the container (CPU quota, RAM limit, uptime) instead of the host.
+      EDGE_SCOPED_STATS: "true"
+      # "true" = log a diagnostics report every minute (CPU per process, cgroup throttling,
+      # memory, connections per port, nginx request counts).
+      EDGE_CPU_LOG: "false"
+      XUI_ENABLE_FAIL2BAN: "false"
+    volumes:
+      # Declared here, so the platform creates the persistent volume at deploy.
+      - xui-data:/etc/x-ui
+    ports:
+      - "8880:8880"
+    restart: unless-stopped
+
+volumes:
+  xui-data:
